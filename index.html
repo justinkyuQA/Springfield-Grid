@@ -4,7 +4,7 @@
  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <meta name="theme-color" content="#080b09">
  <title>Springfield Grid | Park Central Square</title>
- <link rel="stylesheet" href="style.css">
+ <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
  <main id="viewport" aria-label="Interactive 3D scene of Park Central Square"></main>
@@ -17,7 +17,8 @@
  <aside class="panel mapbox" aria-label="District overview">
   <p class="eyebrow">DISTRICT MAP <span>N ↑</span></p>
   <canvas id="radar" width="180" height="148" aria-label="North-up mini-map"></canvas>
-  <p id="position">Loading…</p>
+  <p id="street" title="Nearest named street">Loading…</p>
+  <p id="position"></p>
  </aside>
  <div class="reticle" aria-hidden="true">+</div>
  <div class="panel palette" aria-label="Scene controls">
@@ -32,15 +33,21 @@
  <div class="panel controls">
   <p class="eyebrow">CAMERA / DESKTOP</p>
   <div><kbd>W A S D</kbd> Move <kbd>↑ ↓ ← →</kbd> Look <kbd>Q E</kbd> Lower / raise</div>
-  <div><kbd>Shift</kbd> Fast <kbd>R</kbd> Reset <span>Drag to look</span></div>
+  <div><kbd>Shift</kbd> Fast <kbd>+ −</kbd> Zoom <kbd>R</kbd> Reset <span>Drag to look</span></div>
  </div>
- <div class="touch panel" aria-label="Touch camera controls">
-  <button data-hold="KeyW" aria-label="Move forward">↑</button>
-  <button data-hold="KeyA" aria-label="Move left">←</button>
-  <button data-hold="KeyS" aria-label="Move backward">↓</button>
-  <button data-hold="KeyD" aria-label="Move right">→</button>
- </div>
- <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> <span>·</span> Stylized heights / flat terrain <span>·</span> v0.1</footer>
+ <section class="drive panel" aria-label="On-screen camera controls">
+  <p class="eyebrow">MOVE <span>DRAG SCENE TO LOOK</span></p>
+  <div class="drive-row">
+   <button data-hold="KeyA" aria-label="Move left" title="Move left">←</button>
+   <button data-hold="KeyW" aria-label="Move forward" title="Move forward">↑</button>
+   <button data-hold="KeyS" aria-label="Move backward" title="Move backward">↓</button>
+   <button data-hold="KeyD" aria-label="Move right" title="Move right">→</button>
+   <span class="divider" aria-hidden="true"></span>
+   <button id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+   <button id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+  </div>
+ </section>
+ <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> <span>·</span> Stylized heights / flat terrain <span>·</span> v0.2</footer>
  <p id="error" class="panel error" role="status">Loading bundled geometry…</p>
- <script type="module" src="app.js"></script>
+ <script type="module" src="app.js?v=2"></script>
 </body></html>

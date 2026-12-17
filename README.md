@@ -1,6 +1,6 @@
 # Springfield Grid
 
-Keyboard-first 3D prototype for Park Central Square, Springfield, Missouri. It includes a baked OpenStreetMap district and a Three.js renderer, without an API key, an extension, an external tile request, or a build dependency. The hill profile, building facades, window layout and some heights are stylized. It is an open camera, not a simulator with collision or Quest controller support.
+Keyboard and touch 3D prototype for Park Central Square, Springfield, Missouri. It includes a baked OpenStreetMap district and a Three.js renderer, without an API key, an extension, an external tile request, or a build dependency. The hill profile, building facades, window layout and some heights are stylized. It is an open camera, not a simulator with collision or Quest controller support.
 
 ## Try it
 
@@ -8,6 +8,8 @@ Run `python3 -m http.server 8127` here and open `http://localhost:8127/` on the 
 
 - **W A S D:** move. **Arrow keys** or **mouse drag:** look.
 - **Q E:** lower / raise the camera. **Shift:** move faster.
+- **Touch:** hold the arrows on the bottom camera dock to move and drag the scene to look. Use the dock’s −/+ for modest zoom; +/− also work on a keyboard.
+- The mini-map shows the nearest named street. Selected streets are also marked in the scene. Green storefront accents and window details are stylized, not survey or photogrammetry data.
 - **R:** reset to the square. **Overlook:** switch to an elevated view.
 - **Grid / Mono / Disco:** recolor the same district; map coordinates do not change.
 

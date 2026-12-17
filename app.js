@@ -12,6 +12,10 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 let scene,camera,renderer,data,world,style='grid',yaw=0,pitch=0,dirty=true,over=false,drag=null;
 let fills={}, strokes={}, raf=0, last=0, hud=0;
 const ctx=$('#radar').getContext('2d'), radar=$('#radar');
+const mapSigns=[];
+const actorButtons=new Map();
+const zoomLimits=[55,75];
+let streetSegments=[];
 const roadWidth={primary:14,secondary:13,tertiary:11,residential:8,unclassified:8,service:4,pedestrian:5,footway:1.7,path:1.5,steps:2,living_street:6,primary_link:8,secondary_link:7};
 const cssHex=n=>'#'+n.toString(16).padStart(6,'0');
 const edge=(a,b,key)=>{(strokes[key]??=[]).push(...a,...b)};
@@ -41,6 +45,11 @@ function structure(ps,h,key='edge',floors=0){
     const aa=xyz(a,0),bb=xyz(b,0),at=xyz(a,h),bt=xyz(b,h);
     tri(aa,at,bb,'wall');tri(bb,at,bt,'wall');edge(aa,at,key);
     if(n<4||!floors)continue;
+    if(n>8){
+      for(const hBand of [Math.min(3.5,h*.35),h-.32]){
+        edge(xyz(a,hBand),xyz(b,hBand),'dim');
+      }
+    }
     const count=Math.min(9,Math.floor(n/3.6));
     const mix=(t,y)=>[a[0]+(b[0]-a[0])*t,y,a[1]+(b[1]-a[1])*t];
     // Pull the edge marks off whichever side the face is visible from.
@@ -58,6 +67,32 @@ function structure(ps,h,key='edge',floors=0){
     }
   }
 }
+function frontage(building){
+  const p=building.polygon;
+  let best=null;
+  const winding=Math.sign(p.reduce((sum,q,i)=>{
+    const r=p[(i+1)%p.length];return sum+q[0]*r[1]-q[1]*r[0];
+  },0))||1;
+  for(let j=0;j<p.length;j++){
+    const a=p[j],b=p[(j+1)%p.length],dx=b[0]-a[0],dz=b[1]-a[1],d=Math.hypot(dx,dz);
+    const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+    const nx=winding*dz/d,nz=-winding*dx/d;
+    if(d<8||nx*(-x)+nz*(-z)<=0)continue;
+    const score=Math.hypot(x,z)-Math.min(d,32)*.3;
+    if(!best||score<best.score)best={x,z,dx:dx/d,dz:dz/d,nx,nz,d,score};
+  }
+  if(!best)return;
+  const {x,z,dx,dz,nx,nz,d}=best;
+  const on=(s,y,o=.07)=>[x+dx*s+nx*o,y,z+dz*s+nz*o];
+  const w=Math.min(8,d*.65)/2;
+  const key=building.id==='839654761'?'accent':'edge';
+  const frame=[on(-w,.08),on(-w,3.25),on(w,3.25),on(w,.08)];
+  for(let j=0;j<3;j++)edge(frame[j],frame[j+1],key);
+  for(const div of [-.5,0,.5])edge(on(w*div,.1),on(w*div,3.25),'dim');
+  const a=on(-w,3.3),b=on(w,3.3),c=on(-w,3.15,.65),e=on(w,3.15,.65);
+  tri(a,b,c,'wall');tri(b,e,c,'wall');
+  edge(a,c,key);edge(c,e,key);edge(e,b,key);
+}
 function geometry(){
   flat([[-141,-136],[141,-136],[141,136],[-141,136]],-.04,'ground');
   for(let u=-140;u<=140;u+=5){const c=u%20===0?'major':'minor';edge([-141,-.02,u],[141,-.02,u],c);edge([u,-.02,-136],[u,-.02,136],c)}
@@ -72,7 +107,22 @@ function geometry(){
   flat(disk(0,0,4.2),.10,'water');ring(disk(0,0,4.3),.13,'accent');
   ring(disk(0,0,3.15),.18,'edge');ring(disk(0,0,1.25),.22,'dim');
   for(let i=0;i<8;i++){const a=i*pi/4;edge([Math.cos(a)*1.3,.3,Math.sin(a)*1.3],[0,2.6,0],'dim')}
-  for(const b of data.buildings)structure(b.polygon,b.height,b.id==='839654761'?'accent':'edge',Math.min(5,b.levels||Math.max(1,Math.round(b.height/4))));
+  for(const b of data.buildings){
+    structure(b.polygon,b.height,b.id==='839654761'?'accent':'edge',Math.min(5,b.levels||Math.max(1,Math.round(b.height/4))));
+    if(b.name||Math.min(...b.polygon.map(([x,z])=>Math.hypot(x,z)))<42)frontage(b);
+  }
+  streetSegments=data.ways.filter(w=>w.name&&roadWidth[w.kind]>=4).flatMap(
+    w=>w.path.slice(1).map((b,i)=>({a:w.path[i],b,name:w.name})));
+  const named=['Park Central East','Park Central North','Park Central South','Park Central West','North Boonville Avenue','East Olive Street','South Patton Avenue'];
+  for(const name of named){
+    const candidates=streetSegments.filter(s=>s.name===name&&Math.hypot(s.a[0]-s.b[0],s.a[1]-s.b[1])>7)
+      .map(s=>({x:(s.a[0]+s.b[0])/2,z:(s.a[1]+s.b[1])/2}));
+    candidates.sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z));
+    const p=candidates.find(({x,z})=>Math.hypot(x,z)<117&&mapSigns.every(v=>Math.hypot(v.x-x,v.z-z)>13));
+    if(!p)continue;
+    edge([p.x,0,p.z],[p.x,3.2,p.z],'dim');
+    mapSigns.push({...p,name});
+  }
   world=new T.Group();
   function batch(buckets,lines){
     for(const [key,verts] of Object.entries(buckets)){
@@ -83,6 +133,14 @@ function geometry(){
     }
   }
   batch(fills,false);batch(strokes,true);scene.add(world);fills={};strokes={};
+  for(const label of mapSigns){
+    const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;
+    const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
+    const obj=new T.Sprite(new T.SpriteMaterial({map:texture,transparent:true,depthWrite:false}));
+    obj.position.set(label.x,3.25,label.z);
+    obj.scale.set(clamp(label.name.length*.34,4.4,8.4),1.18,1);
+    scene.add(obj);Object.assign(label,{canvas,texture,obj});
+  }
 }
 function setSkin(name){
   if(!modes[name]||!scene)return;
@@ -90,15 +148,29 @@ function setSkin(name){
   scene.background=new T.Color(tone.bg);
   scene.fog=new T.Fog(tone.bg,98,229);
   for(const item of world.children)item.material.color.setHex(tone[item.userData.colorKey]);
+  for(const label of mapSigns){
+    const c=label.canvas.getContext('2d');
+    c.clearRect(0,0,512,96);
+    c.fillStyle=cssHex(tone.bg);c.fillRect(3,4,506,88);
+    c.strokeStyle=cssHex(tone.edge);c.lineWidth=5;c.strokeRect(4,5,504,86);
+    c.fillStyle=cssHex(tone.accent);c.font='700 32px monospace';c.textAlign='center';c.textBaseline='middle';
+    c.fillText(label.name.toUpperCase(),256,50,480);
+    label.texture.needsUpdate=true;
+  }
   for(const b of document.querySelectorAll('[data-skin]'))b.setAttribute('aria-pressed',String(b.dataset.skin===name));
   document.documentElement.style.setProperty('--lime',cssHex(tone.accent));
   hud=0;wake();
+}
+function setZoom(fov){
+  camera.fov=clamp(fov,...zoomLimits);camera.updateProjectionMatrix();
+  $('#zoom-in').disabled=camera.fov<=zoomLimits[0];
+  $('#zoom-out').disabled=camera.fov>=zoomLimits[1];wake();
 }
 function changeView(up){
   over=up;
   camera.position.set(...(up?[15,85,95]:[-13,2.1,20]));
   yaw=up?.17:-.51;pitch=up?-.66:.025;
-  $('#overlook').setAttribute('aria-pressed',String(up));wake();
+  $('#overlook').setAttribute('aria-pressed',String(up));setZoom(65);
 }
 function drawMap(){
   const w=radar.width,h=radar.height,k=.58, ox=w/2,oz=h/2;
@@ -115,7 +187,15 @@ function drawMap(){
   const p=camera.position, x=ox+p.x*k,z=oz+p.z*k;
   ctx.beginPath();ctx.arc(x,z,3,0,2*pi);ctx.fillStyle=cssHex(tone.accent);ctx.fill();
   ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(x-Math.sin(yaw)*12,z-Math.cos(yaw)*12);ctx.strokeStyle=ctx.fillStyle;ctx.stroke();
-  position.textContent=Math.round(p.x)+' E / '+Math.round(-p.z)+' N / '+p.y.toFixed(1)+' m';
+  let nearest='Park Central Square', dMin=Infinity;
+  for(const s of streetSegments){
+    const [ax,az]=s.a,[bx,bz]=s.b,dx=bx-ax,dz=bz-az,l=dx*dx+dz*dz;
+    const fraction=l?clamp(((p.x-ax)*dx+(p.z-az)*dz)/l,0,1):0;
+    const d=(p.x-ax-fraction*dx)**2+(p.z-az-fraction*dz)**2;
+    if(d<dMin){dMin=d;nearest=s.name;}
+  }
+  const here=$('#street');here.textContent=nearest;here.title='Nearest named street: '+nearest;
+  position.textContent=Math.abs(Math.round(p.x))+(p.x<0?' W':' E')+' / '+Math.abs(Math.round(p.z))+(p.z>0?' S':' N')+' / '+p.y.toFixed(1)+' m';
 }
 function wake(){dirty=true;if(!raf)raf=requestAnimationFrame(frame)}
 function active(){return [...held].some(c=>movement.has(c))}
@@ -136,7 +216,7 @@ function frame(now){
   if(dirty){
     dirty=false;camera.rotation.set(pitch,yaw,0,'YXZ');renderer.render(scene,camera);
     if(now-hud>70||!active()){drawMap();hud=now}
-    window.springfieldView={x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw,pitch,skin:style,draws:renderer.info.render.calls,buildings:data.buildings.length};
+    window.springfieldView={x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw,pitch,fov:camera.fov,skin:style,draws:renderer.info.render.calls,buildings:data.buildings.length};
   }
   if(active())raf=requestAnimationFrame(frame);else last=0;
 }
@@ -144,11 +224,14 @@ function bind(){
   addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input,textarea,[contenteditable]'))return;
     if(e.code==='KeyR'){e.preventDefault();changeView(false);return;}
+    if(['Equal','NumpadAdd','Minus','NumpadSubtract'].includes(e.code)){
+      e.preventDefault();if(!e.repeat)setZoom(camera.fov+(['Minus','NumpadSubtract'].includes(e.code)?5:-5));return;
+    }
     if(!movement.has(e.code)&&!e.code.startsWith('Shift'))return;
     e.preventDefault();held.add(e.code);wake();
   });
   addEventListener('keyup',e=>{held.delete(e.code);});
-  const release=()=>{held.clear();drag=null;wake()};
+  const release=()=>{held.clear();drag=null;for(const b of actorButtons.keys())delete b.dataset.held;actorButtons.clear();wake()};
   addEventListener('blur',release);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release()});
   const cv=renderer.domElement;
@@ -157,9 +240,19 @@ function bind(){
   cv.addEventListener('lostpointercapture',()=>{drag=null});
   for(const b of document.querySelectorAll('[data-skin]'))b.addEventListener('click',()=>setSkin(b.dataset.skin));
   for(const b of document.querySelectorAll('[data-hold]')){
-    b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);held.add(b.dataset.hold);wake()});
-    b.addEventListener('lostpointercapture',()=>held.delete(b.dataset.hold));
+    b.addEventListener('pointerdown',e=>{
+      if(e.button!==0)return;
+      e.preventDefault();b.setPointerCapture(e.pointerId);
+      actorButtons.set(b,e.pointerId);b.dataset.held='true';held.add(b.dataset.hold);wake();
+    });
+    const stop=e=>{
+      if(actorButtons.get(b)!==e.pointerId)return;
+      actorButtons.delete(b);delete b.dataset.held;held.delete(b.dataset.hold);wake();
+    };
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,stop);
   }
+  $('#zoom-in').addEventListener('click',()=>setZoom(camera.fov-5));
+  $('#zoom-out').addEventListener('click',()=>setZoom(camera.fov+5));
   $('#reset').addEventListener('click',()=>changeView(false));
   $('#overlook').addEventListener('click',()=>changeView(!over));
   const fit=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false);wake()};

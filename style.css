@@ -2,3 +2,29 @@
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden} #viewport,.vignette{position:fixed;inset:0} #viewport canvas{display:block;width:100%;height:100%;touch-action:none}.vignette{pointer-events:none;box-shadow:inset 0 0 12vw #04070480}
 .panel{background:var(--panel);border:1px solid var(--border);padding:13px 15px;color:var(--ink);box-shadow:0 8px 32px #0007}.title,.mapbox,.palette,.controls,.touch,.error{position:fixed}.title{top:20px;left:20px}.title h1{font:750 clamp(24px,4vw,49px)/1 system-ui;margin:6px 0 7px;letter-spacing:-.065em}.title h1 span{color:var(--lime)} .title p:last-child{margin:0;color:var(--dim);font-size:.83rem}.eyebrow{font-size:.67rem;font-weight:700;letter-spacing:.13em;color:var(--dim);margin:0 0 6px}.lamp{display:inline-block;background:var(--lime);width:7px;height:7px;margin-right:5px;box-shadow:0 0 7px var(--lime)} .mapbox{top:20px;right:20px;padding:10px}.mapbox p span{float:right;color:var(--lime)}#radar{display:block;max-width:100%;background:#050906}#position{margin:7px 0 0;font-size:.67rem;color:var(--dim)}.palette{left:20px;bottom:47px}.buttons{display:flex;gap:4px;margin-top:5px}button{font:inherit;font-size:.75rem;background:#131f16;border:1px solid #416047;color:#d5edda;border-radius:3px;padding:7px 9px;cursor:pointer}button:hover,button:focus-visible{border-color:var(--lime);outline:1px solid var(--lime)}button[aria-pressed="true"]{color:#051008;background:var(--lime);border-color:var(--lime);font-weight:700}.controls{right:20px;bottom:47px;font-size:.69rem;line-height:1.9}.controls kbd{color:var(--lime);font-weight:700;padding-left:3px}.controls span{padding-left:5px;color:var(--dim)}footer{position:fixed;bottom:9px;left:20px;right:20px;display:flex;flex-wrap:wrap;gap:6px;font-size:.66rem;color:#b0bdb4;text-shadow:0 1px #000;background:#070e09df;padding:4px 8px;width:max-content;max-width:calc(100% - 40px)}footer a{color:#c0eebc}.reticle{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);color:#d9ffbb99;pointer-events:none}.error{top:50%;left:50%;transform:translate(-50%,-50%);max-width:88vw;text-align:center}.error[hidden]{display:none}.touch{display:none}
 @media(max-width:690px),(pointer:coarse){.title{top:10px;left:10px;padding:9px}.title h1{font-size:23px}.mapbox{top:10px;right:10px;width:108px;padding:5px}.mapbox .eyebrow{font-size:.54rem}.mapbox canvas{height:auto}#position{font-size:.55rem}.controls{display:none}.palette{left:10px;bottom:40px;padding:7px}.buttons{gap:3px}button{padding:6px}.touch{display:grid;grid-template-columns:repeat(3,32px);gap:3px;right:10px;bottom:40px;padding:5px;touch-action:none}.touch button:first-child{grid-column:2}.touch button:nth-child(2){grid-column:1}.touch button{height:30px}footer{bottom:6px;left:10px;font-size:.56rem;max-width:calc(100% - 20px)}}
+
+/* The camera dock is independent of the keyboard and stays on screen. */
+.drive{position:fixed;left:50%;bottom:47px;transform:translateX(-50%);padding:9px 11px;z-index:2}
+.drive .eyebrow{display:flex;justify-content:space-between;gap:14px;white-space:nowrap}
+.drive-row{display:flex;align-items:center;gap:5px}
+.drive-row button{width:44px;height:44px;display:grid;place-items:center;font-size:1.22rem;touch-action:none;user-select:none;-webkit-user-select:none;padding:0}
+.drive-row button:active,.drive-row button[data-held]{background:var(--lime);color:#071209}
+.drive-row button:disabled{opacity:.4;cursor:default}
+.drive .divider{height:24px;width:1px;background:var(--border);margin:0 2px}
+#street{max-width:180px;margin:6px 0 0;font-size:.69rem;font-weight:bold;color:var(--lime);overflow-wrap:anywhere}
+@media(max-width:1180px){.controls{display:none}}
+@media(max-width:720px),(pointer:coarse){
+  .drive{width:max-content;max-width:calc(100vw - 18px);bottom:max(43px,calc(env(safe-area-inset-bottom) + 35px));padding:7px}
+  .drive-row{gap:4px}
+  .drive-row button{width:clamp(36px,12vw,52px);height:48px}
+  .palette{bottom:max(129px,calc(env(safe-area-inset-bottom) + 121px));left:10px;padding:6px}
+  .palette .eyebrow{display:none}
+  .palette .buttons{margin-top:3px}
+  #street{font-size:.61rem}
+  footer{bottom:max(6px,env(safe-area-inset-bottom))}
+}
+@media(max-height:450px) and (pointer:coarse){
+  .palette{bottom:35px;left:10px}
+  .title{top:8px}.mapbox{top:8px;width:110px}
+}
+@media(max-width:340px){.mapbox{width:87px}.title h1{font-size:20px}.drive-row button{width:41px}}
