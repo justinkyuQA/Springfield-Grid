@@ -25,6 +25,14 @@ Choose **Play cube** or open the clean **V2/** path. The older `?play=1` links s
 
 The cube collides with the baked building footprints and roofs. Street props and facade accents are visual only. `node --test traversal.test.mjs` runs movement and collision tests.
 
+## Older browsers and controllers
+
+The page falls back to **Canvas 2D** if WebGL 2 or module scripts are unavailable. It uses the same projection, map data, cube physics and camera controls, with simpler line art and no GPU-only shading. **Look left** and **Look right** are clickable in this mode. The optional `#canvas` fragment forces the fallback for testing without changing the normal V2 address.
+
+When a browser exposes a standard-mapped gamepad, the left stick moves, right stick looks, X (Cross / South) jumps, Square (West) grabs, and holding either trigger glides. The stock PS4 browser can reserve controller buttons for its own UI, including L2/R2 for switching windows. In that case use the console's pointer and the on-screen controls. Compatibility mode indicates when a gamepad is connected.
+
+`compat-physics.js` is generated from `traversal.mjs` for ES5-only browsers. To regenerate, download the MIT-licensed Babel standalone 7.26.10 build and run `node build-compat.cjs /path/to/babel.js`. Babel is a build tool only; the browser does not load it.
+
 ## Deploy to GitHub Pages
 
 Put the supplied files at the root of a new repository. Commit and push to `main`. In **Settings → Pages**, select **Deploy from a branch → main → /(root)**. A login with permission to create the repository and manage Pages is required. GitHub Pages serves only the finished static files.

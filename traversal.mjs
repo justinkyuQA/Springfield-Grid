@@ -5,10 +5,11 @@ const roofTolerance=.035;
 export function buildTraversalMap(list){
   return list.map(({id,polygon:p,height:h})=>{
     const winding=Math.sign(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-b[0]*a[1]},0))||1;
-    const edges=p.flatMap((a,i)=>{
-      const b=p[(i+1)%p.length],dx=b[0]-a[0],dz=b[1]-a[1],d=Math.hypot(dx,dz);
-      return d>.01?[{a,dx,dz,d,nx:dz*winding/d,nz:-dx*winding/d}]:[];
-    });
+    const edges=[];
+    for(let i=0;i<p.length;i++){
+      const a=p[i],b=p[(i+1)%p.length],dx=b[0]-a[0],dz=b[1]-a[1],d=Math.sqrt(dx*dx+dz*dz);
+      if(d>.01)edges.push({a,dx,dz,d,nx:dz*winding/d,nz:-dx*winding/d});
+    }
     return {id,p,h,edges,x0:Math.min(...p.map(a=>a[0])),x1:Math.max(...p.map(a=>a[0])),z0:Math.min(...p.map(a=>a[1])),z1:Math.max(...p.map(a=>a[1]))};
   });
 }
@@ -62,7 +63,7 @@ export function actCube(c,action,map){
   if(action==='grab'){
     if(c.state==='wall'){c.state='air';c.grip=null;c.vy=0;return 'Released wall';}
     const g=gripCandidate(c,map);if(!g)return 'Move closer to a wall';
-    Object.assign(c,{x:g.x,y:g.y,z:g.z,grip:g,state:'wall',vy:0,kick:0});
+    c.x=g.x;c.y=g.y;c.z=g.z;c.grip=g;c.state='wall';c.vy=0;c.kick=0;
     return 'Wall caught';
   }
   if(action==='jump'){
@@ -90,7 +91,7 @@ function step(c,map,f,s,yaw,fast,dt,radiusLimit){
       // Move in across the ledge only where the baked roof exists.
       for(const across of [1.02,.68,.34]){
         const x=g.px-g.e.nx*across,z=g.pz-g.e.nz*across;
-        if(inside(g.o,x,z)&&!blocked(map,x,g.o.h,z)){Object.assign(c,{x,z,y:g.o.h,grip:null,state:'ground'});return;}
+        if(inside(g.o,x,z)&&!blocked(map,x,g.o.h,z)){c.x=x;c.z=z;c.y=g.o.h;c.grip=null;c.state='ground';return;}
       }
       c.y=g.o.h-.01;return;
     }
@@ -100,12 +101,12 @@ function step(c,map,f,s,yaw,fast,dt,radiusLimit){
   const gl=c.state==='glide';
   if(gl&&f===0)f=.9;
   const speed=gl?8.6:c.state==='ground'?(fast?8.3:5.5):4.5;
-  const k=speed/Math.max(1,Math.hypot(f,s));
+  const k=speed/Math.max(1,Math.sqrt(f*f+s*s));
   let vx=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*k;
   let vz=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*k;
   if(c.kick>0){vx+=c.kickX;vz+=c.kickZ;c.kick=Math.max(0,c.kick-dt);}
   let x=c.x+vx*dt,z=c.z+vz*dt;
-  const dist=Math.hypot(x,z);
+  const dist=Math.sqrt(x*x+z*z);
   if(dist>radiusLimit){x*=radiusLimit/dist;z*=radiusLimit/dist;}
   if(!blocked(map,x,c.y,c.z))c.x=x;
   if(!blocked(map,c.x,c.y,z))c.z=z;

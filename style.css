@@ -63,3 +63,25 @@ body[data-mode=play] #overlook,body[data-mode=play] .controls{display:none}
 @media(max-width:440px){.palette .buttons{flex-wrap:wrap;max-width:calc(100vw - 24px)}.palette button{font-size:.68rem}}
 
 .action-row button{touch-action:none;-webkit-user-select:none;user-select:none}
+
+#city-dialog:not([open]),.compat-indicator[hidden]{display:none}
+.compat-indicator{margin:5px 0 0;font-size:10px;letter-spacing:.07em;color:#a7fc60}
+body[data-renderer=canvas2d] .panel{background:#0a130e;color:#d1ebd5;border-color:#385943}
+body[data-renderer=canvas2d] .title h1 span,body[data-renderer=canvas2d] #street{color:#a7fc60}
+body[data-renderer=canvas2d] .eyebrow,body[data-renderer=canvas2d] #position{color:#afc4b4}
+body[data-renderer=canvas2d] .controls{display:none}
+body[data-renderer=canvas2d] .drive-row{display:block;white-space:nowrap}
+body[data-renderer=canvas2d] .drive-row button{display:inline-block;margin:1px 2px;vertical-align:middle}
+body[data-renderer=canvas2d] .drive-row .divider{display:inline-block;vertical-align:middle}
+body[data-renderer=canvas2d] .action-row[hidden]{display:none}
+body[data-renderer=canvas2d] .action-row{display:block;text-align:center}
+body[data-renderer=canvas2d] .action-row button{margin:0 3px;min-width:66px;min-height:36px}
+body[data-renderer=canvas2d] button[aria-pressed="true"]{color:#061008;background:#a7fc60}
+.compat-look{text-align:center;margin-top:4px}.compat-look button{margin:0 3px;padding:5px 8px}
+body[data-renderer=canvas2d] .play-status{bottom:215px}
+body[data-renderer=canvas2d] #city-dialog[open]{display:block;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;width:80%;max-width:540px;max-height:91vh;margin:0;background:#0a130e;color:#d1ebd5;border-color:#385943}
+body[data-renderer=canvas2d] #city-map{width:85%;max-width:420px}
+body[data-renderer=canvas2d] .city-jumps button{margin:2px}
+@media(max-width:720px),(pointer:coarse){body[data-renderer=canvas2d][data-mode=play] .palette{bottom:207px}.compat-look button{min-height:30px}body[data-renderer=canvas2d] .drive-row button{width:clamp(32px,11vw,46px)}}
+
+@media(max-width:720px),(pointer:coarse){body[data-renderer=canvas2d] .play-status{bottom:auto;top:86px}}

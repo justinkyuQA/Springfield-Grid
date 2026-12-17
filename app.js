@@ -18,6 +18,7 @@ const actorButtons=new Map();
 const zoomLimits=[55,75];
 let streetSegments=[];
 let playing=false,cube,map,cubeMesh,cubeEdge,viewerPose=null,note='',noticeUntil=0;
+let padPresent=false,padTrigger=false;
 let hintsAt=0;
 let city=null, cityOverview=null, cityOrigin='', cityWanted=new Set(), overviewPending=false;
 let coreMap=[],coreStreets=[],wideGround;
@@ -431,8 +432,22 @@ const movement=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','Arr
 function frame(now){
   raf=0;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;
   const down=c=>held.has(c)?1:0;
-  const a=down('ArrowLeft')-down('ArrowRight'), b=down('ArrowUp')-down('ArrowDown');
-  const f=down('KeyW')-down('KeyS'), r=down('KeyD')-down('KeyA'), up=down('KeyE')-down('KeyQ');
+  const pad=window.SGPad?.read();
+  padPresent=!!pad;
+  const a=clamp(down('ArrowLeft')-down('ArrowRight')-(pad?.lookX||0),-1,1);
+  const b=clamp(down('ArrowUp')-down('ArrowDown')-(pad?.lookY||0),-1,1);
+  const f=clamp(down('KeyW')-down('KeyS')+(pad?.y||0),-1,1);
+  const r=clamp(down('KeyD')-down('KeyA')+(pad?.x||0),-1,1),up=down('KeyE')-down('KeyQ');
+  if(playing&&pad){
+    if(pad.jump)playerAction('jump');
+    if(pad.grab)playerAction('grab');
+    if(pad.glide&&cube.state==='air')playerAction('glide');
+    if(padTrigger&&!pad.glide&&cube.state==='glide')playerAction('glide');
+    padTrigger=pad.glide;
+  }else if(padTrigger){
+    if(playing&&cube.state==='glide')playerAction('glide');
+    padTrigger=false;
+  }
   const scale=(held.has('ShiftLeft')||held.has('ShiftRight')?(city&&!playing?68:16):7)*dt/(Math.hypot(f,r,up)||1);
   if(playing){
     yaw+=a*1.55*dt;pitch=clamp(pitch+b*1.25*dt,-1.22,.18);
@@ -465,7 +480,7 @@ function frame(now){
     if(now-hud>70||!active()){drawMap();hud=now}
     window.springfieldView={x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw,pitch,fov:camera.fov,skin:style,cube:playing?{x:cube.x,y:cube.y,z:cube.z,state:cube.state,building:cube.grip?.o.id??null}:null,city:city?{radius:city.radius,active:[...cityWanted].filter(k=>cityTiles.has(k)).length,total:city.tiles.length,errors:cityErrors}:null,draws:renderer.info.render.calls,buildings:data.buildings.length};
   }
-  if(active()||playing&&(cube.state==='air'||cube.state==='glide'||now<noticeUntil)){
+  if(padPresent||active()||playing&&(cube.state==='air'||cube.state==='glide'||now<noticeUntil)){
     if(!raf)raf=requestAnimationFrame(frame);
   }else last=0;
 }
@@ -529,8 +544,9 @@ function bind(){
   addEventListener('resize',fit);fit();
 }
 async function start(){
+  if(window.sgRenderMode==='canvas2d')return;
   const resp=await fetch('./park-central.json');if(!resp.ok)throw new Error('Map data missing');
-  data=await resp.json();scene=new T.Scene();
+  data=await resp.json();if(window.sgRenderMode==='canvas2d')return;scene=new T.Scene();
   camera=new T.PerspectiveCamera(65,1,.18,410);
   renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'});
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));
@@ -543,6 +559,7 @@ async function start(){
   cubeMesh.add(cubeEdge);scene.add(cubeMesh);cubeMesh.visible=false;
   changeView(false);setSkin('grid');bind();
   if(document.body.dataset.start==='play'||new URLSearchParams(location.search).get('play')==='1')setMode(true);
-  status.hidden=true;initCity();
+  window.sgRenderMode='webgl';status.hidden=true;initCity();
+  if(window.SGPad?.available())setInterval(()=>{if(window.SGPad.probe()&&!padPresent)wake();},300);
 }
-start().catch(err=>{console.error(err);status.textContent='The map could not start. Try a WebGL 2 browser with graphics acceleration enabled.'});
+start().catch(err=>{console.error(err);if(window.sgUseCanvas)window.sgUseCanvas('WebGL renderer failed');else status.textContent='The map could not start.';});
