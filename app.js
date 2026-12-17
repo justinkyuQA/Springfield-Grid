@@ -1,4 +1,5 @@
 import * as T from './three.module.js';
+import {buildTraversalMap,newCube,blocked,actCube,moveCube,gripCandidate} from './traversal.mjs?v=3';
 
 const modes={
   grid:{bg:0x070d09, ground:0x0a130c,major:0x244b2c,minor:0x14251a,road:0x101c14,walk:0x1b3623,plaza:0x142b1a,wall:0x102117,edge:0x75e965,dim:0x357e48,accent:0xd6ff91,water:0x102d20},
@@ -16,6 +17,8 @@ const mapSigns=[];
 const actorButtons=new Map();
 const zoomLimits=[55,75];
 let streetSegments=[];
+let playing=false,cube,map,cubeMesh,cubeEdge,viewerPose=null,note='',noticeUntil=0;
+let hintsAt=0;
 const roadWidth={primary:14,secondary:13,tertiary:11,residential:8,unclassified:8,service:4,pedestrian:5,footway:1.7,path:1.5,steps:2,living_street:6,primary_link:8,secondary_link:7};
 const cssHex=n=>'#'+n.toString(16).padStart(6,'0');
 const edge=(a,b,key)=>{(strokes[key]??=[]).push(...a,...b)};
@@ -147,6 +150,8 @@ function setSkin(name){
   style=name;const tone=modes[name];
   scene.background=new T.Color(tone.bg);
   scene.fog=new T.Fog(tone.bg,98,229);
+  cubeMesh.material.color.setHex(tone.accent);
+  cubeEdge.material.color.setHex(tone.edge);
   for(const item of world.children)item.material.color.setHex(tone[item.userData.colorKey]);
   for(const label of mapSigns){
     const c=label.canvas.getContext('2d');
@@ -166,6 +171,59 @@ function setZoom(fov){
   $('#zoom-in').disabled=camera.fov<=zoomLimits[0];
   $('#zoom-out').disabled=camera.fov>=zoomLimits[1];wake();
 }
+function setMode(on){
+  if(on===playing)return;
+  held.clear();for(const b of actorButtons.keys())delete b.dataset.held;actorButtons.clear();
+  if(on){
+    viewerPose={pos:camera.position.clone(),yaw,pitch,fov:camera.fov,over};
+    resetCube();
+  }else if(viewerPose){
+    camera.position.copy(viewerPose.pos);({yaw,pitch,over}=viewerPose);setZoom(viewerPose.fov);
+  }
+  playing=on;cubeMesh.visible=on;
+  document.body.dataset.mode=on?'play':'view';
+  $('#action-row').hidden=!on;$('#play-status').hidden=!on;
+  $('#play-mode').textContent=on?'Free camera':'Play cube';
+  $('#play-mode').setAttribute('aria-pressed',String(on));
+  renderer.domElement.focus({preventScroll:true});hud=0;hintsAt=0;wake();
+}
+function resetCube(){
+  cube=newCube(-5.37,-42.89);yaw=-.022;pitch=-.22;note='';noticeUntil=0;setZoom(65);
+}
+function playerAction(action){
+  if(!playing)return;
+  note=actCube(cube,action,map);noticeUntil=performance.now()+900;hintsAt=0;wake();
+}
+function playerCamera(){
+  const focus=new T.Vector3(cube.x,cube.y+.9,cube.z);
+  const back=new T.Vector3(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
+  const d=6.1;let clear=d;
+  for(let i=.65;i<=d;i+=.25){
+    if(blocked(map,focus.x+back.x*i,focus.y+back.y*i,focus.z+back.z*i,.12)){
+      clear=Math.max(.55,i-.3);break;
+    }
+  }
+  camera.position.copy(focus).addScaledVector(back,clear);
+  camera.lookAt(focus);
+  cubeMesh.position.set(cube.x,cube.y+.5,cube.z);
+}
+function drawPlayUI(now){
+  if(now-hintsAt<90&&hintsAt!==0)return;
+  hintsAt=now;
+  const {state,y,grip}=cube;
+  const maybe=state==='wall'||!!gripCandidate(cube,map);
+  $('#cube-state').textContent=({wall:'ON WALL',air:'AIRBORNE',glide:'GLIDING',ground:y>.2?'ON ROOF':'ON FOOT'})[state];
+  const tips={
+    wall:y>=grip?.o.h-.18?'Hold ↑ to pull onto the roof.':'Hold ↑ / ↓ to climb. Jump to push away.',
+    air:maybe?'Grab to catch this wall.':'Press Glide or G to sail forward.',
+    glide:maybe?'Press Grab to catch this wall.':'Drag to steer. Approach a wall to grab.',
+    ground:y>.2?(maybe?'Grab at the edge to climb down.':'Walk to an edge, or jump and glide.'):(maybe?'Press Grab or C, then hold ↑.':'Move the cube up to a building.')
+  };
+  $('#cube-tip').textContent=now<noticeUntil&&note?note:tips[state];
+  $('#grab').dataset.ready=String(maybe);
+  $('#grab').firstChild.textContent=state==='wall'?'Release ':'Grab ';
+  $('#glide').setAttribute('aria-pressed',String(state==='glide'));
+}
 function changeView(up){
   over=up;
   camera.position.set(...(up?[15,85,95]:[-13,2.1,20]));
@@ -184,7 +242,7 @@ function drawMap(){
   ctx.fillStyle=cssHex(tone.dim);
   for(const b of data.buildings){path(b.polygon,true);ctx.fill()}
   if(data.plaza.length){ctx.strokeStyle=cssHex(tone.edge);path(data.plaza,true);ctx.stroke()}
-  const p=camera.position, x=ox+p.x*k,z=oz+p.z*k;
+  const p=playing?cube:camera.position, x=ox+p.x*k,z=oz+p.z*k;
   ctx.beginPath();ctx.arc(x,z,3,0,2*pi);ctx.fillStyle=cssHex(tone.accent);ctx.fill();
   ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(x-Math.sin(yaw)*12,z-Math.cos(yaw)*12);ctx.strokeStyle=ctx.fillStyle;ctx.stroke();
   let nearest='Park Central Square', dMin=Infinity;
@@ -206,24 +264,39 @@ function frame(now){
   const a=down('ArrowLeft')-down('ArrowRight'), b=down('ArrowUp')-down('ArrowDown');
   const f=down('KeyW')-down('KeyS'), r=down('KeyD')-down('KeyA'), up=down('KeyE')-down('KeyQ');
   const scale=(held.has('ShiftLeft')||held.has('ShiftRight')?16:7)*dt/(Math.hypot(f,r,up)||1);
-  if(a||b||f||r||up){
+  if(playing){
+    yaw+=a*1.55*dt;pitch=clamp(pitch+b*1.25*dt,-1.22,.18);
+    const inMotion=cube.state==='air'||cube.state==='glide';
+    if(a||b||f||r||inMotion){
+      moveCube(cube,map,{forward:f,side:r,yaw,fast:held.has('ShiftLeft')||held.has('ShiftRight')},dt);
+      dirty=true;
+    }
+  }else if(a||b||f||r||up){
     yaw+=a*1.55*dt;pitch=clamp(pitch+b*1.25*dt,-1.45,1.45);
     camera.position.x=clamp(camera.position.x+(-Math.sin(yaw)*f+Math.cos(yaw)*r)*scale,-126,126);
     camera.position.z=clamp(camera.position.z+(-Math.cos(yaw)*f-Math.sin(yaw)*r)*scale,-119,119);
     camera.position.y=clamp(camera.position.y+up*scale,1.7,110);
     dirty=true;
   }
+  if(playing&&noticeUntil&&now>=noticeUntil){noticeUntil=0;hintsAt=0;dirty=true;}
   if(dirty){
-    dirty=false;camera.rotation.set(pitch,yaw,0,'YXZ');renderer.render(scene,camera);
+    dirty=false;
+    if(playing){playerCamera();drawPlayUI(now);}else camera.rotation.set(pitch,yaw,0,'YXZ');
+    renderer.render(scene,camera);
     if(now-hud>70||!active()){drawMap();hud=now}
-    window.springfieldView={x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw,pitch,fov:camera.fov,skin:style,draws:renderer.info.render.calls,buildings:data.buildings.length};
+    window.springfieldView={x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw,pitch,fov:camera.fov,skin:style,cube:playing?{x:cube.x,y:cube.y,z:cube.z,state:cube.state,building:cube.grip?.o.id??null}:null,draws:renderer.info.render.calls,buildings:data.buildings.length};
   }
-  if(active())raf=requestAnimationFrame(frame);else last=0;
+  if(active()||playing&&(cube.state==='air'||cube.state==='glide'||now<noticeUntil)){
+    raf=requestAnimationFrame(frame);
+  }else last=0;
 }
 function bind(){
   addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input,textarea,[contenteditable]'))return;
-    if(e.code==='KeyR'){e.preventDefault();changeView(false);return;}
+    if(e.code==='KeyR'){e.preventDefault();playing?resetCube():changeView(false);return;}
+    if(playing&&['KeyC','KeyG','Space'].includes(e.code)&&!(e.code==='Space'&&e.target.closest('button'))){
+      e.preventDefault();if(!e.repeat)playerAction({KeyC:'grab',KeyG:'glide',Space:'jump'}[e.code]);return;
+    }
     if(['Equal','NumpadAdd','Minus','NumpadSubtract'].includes(e.code)){
       e.preventDefault();if(!e.repeat)setZoom(camera.fov+(['Minus','NumpadSubtract'].includes(e.code)?5:-5));return;
     }
@@ -234,9 +307,9 @@ function bind(){
   const release=()=>{held.clear();drag=null;for(const b of actorButtons.keys())delete b.dataset.held;actorButtons.clear();wake()};
   addEventListener('blur',release);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release()});
-  const cv=renderer.domElement;
+  const cv=renderer.domElement;cv.tabIndex=0;cv.setAttribute('aria-label','3D map view');
   cv.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag=[e.clientX,e.clientY,e.pointerId];cv.setPointerCapture(e.pointerId)});
-  cv.addEventListener('pointermove',e=>{if(!drag||drag[2]!==e.pointerId)return;yaw-=(e.clientX-drag[0])*.004;pitch=clamp(pitch-(e.clientY-drag[1])*.004,-1.45,1.45);drag=[e.clientX,e.clientY,e.pointerId];wake()});
+  cv.addEventListener('pointermove',e=>{if(!drag||drag[2]!==e.pointerId)return;yaw-=(e.clientX-drag[0])*.004;pitch=clamp(pitch-(e.clientY-drag[1])*.004,playing?-1.22:-1.45,playing?.18:1.45);drag=[e.clientX,e.clientY,e.pointerId];wake()});
   cv.addEventListener('lostpointercapture',()=>{drag=null});
   for(const b of document.querySelectorAll('[data-skin]'))b.addEventListener('click',()=>setSkin(b.dataset.skin));
   for(const b of document.querySelectorAll('[data-hold]')){
@@ -253,7 +326,9 @@ function bind(){
   }
   $('#zoom-in').addEventListener('click',()=>setZoom(camera.fov-5));
   $('#zoom-out').addEventListener('click',()=>setZoom(camera.fov+5));
-  $('#reset').addEventListener('click',()=>changeView(false));
+  $('#reset').addEventListener('click',()=>{if(playing){resetCube();cv.focus({preventScroll:true});}else changeView(false);});
+  $('#play-mode').addEventListener('click',()=>setMode(!playing));
+  for(const k of ['grab','jump','glide'])$('#'+k).addEventListener('click',()=>playerAction(k));
   $('#overlook').addEventListener('click',()=>changeView(!over));
   const fit=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false);wake()};
   addEventListener('resize',fit);fit();
@@ -265,6 +340,14 @@ async function start(){
   renderer=new T.WebGLRenderer({antialias:true,powerPreference:'low-power'});
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));
   renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();status.hidden=false;status.textContent='Graphics context lost. Reload this tab to restart the map.';cancelAnimationFrame(raf);raf=0});
-  $('#viewport').append(renderer.domElement);geometry();changeView(false);setSkin('grid');bind();status.hidden=true;
+  $('#viewport').append(renderer.domElement);geometry();
+  map=buildTraversalMap(data.buildings);
+  const shape=new T.BoxGeometry(1,1,1);
+  cubeMesh=new T.Mesh(shape,new T.MeshBasicMaterial({color:0xbef4a5,transparent:true,opacity:.8}));
+  cubeEdge=new T.LineSegments(new T.EdgesGeometry(shape),new T.LineBasicMaterial({color:0x75e965}));
+  cubeMesh.add(cubeEdge);scene.add(cubeMesh);cubeMesh.visible=false;
+  changeView(false);setSkin('grid');bind();
+  if(new URLSearchParams(location.search).get('play')==='1')setMode(true);
+  status.hidden=true;
 }
 start().catch(err=>{console.error(err);status.textContent='The map could not start. Try a WebGL 2 browser with graphics acceleration enabled.'});

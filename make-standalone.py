@@ -12,5 +12,7 @@ bootstrap+="const rendererURL = URL.createObjectURL(new Blob([source], {type:'te
 bootstrap+="const T = await import(rendererURL); URL.revokeObjectURL(rendererURL);\n"
 bootstrap+='const embeddedMap = '+read('park-central.json').strip().replace('</','<\\/')+';\n'
 js=js.removeprefix("import * as T from './three.module.js';\n")
-html=html.replace('<link rel="stylesheet" href="style.css?v=2">','<style>'+css+'</style>').replace('<script type="module" src="app.js?v=2"></script>','<script type="module">\n'+bootstrap+js+'</script>')
+js=js.split('\n',1)[1] # traversal import; bundled below
+bootstrap+=read('traversal.mjs').replace('export function ','function ')+'\n'
+html=html.replace('<link rel="stylesheet" href="style.css?v=3">','<style>'+css+'</style>').replace('<script type="module" src="app.js?v=3"></script>','<script type="module">\n'+bootstrap+js+'</script>')
 Path('../Springfield-Grid-Standalone.html').write_text(html)

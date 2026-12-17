@@ -1,6 +1,6 @@
 # Springfield Grid
 
-Keyboard and touch 3D prototype for Park Central Square, Springfield, Missouri. It includes a baked OpenStreetMap district and a Three.js renderer, without an API key, an extension, an external tile request, or a build dependency. The hill profile, building facades, window layout and some heights are stylized. It is an open camera, not a simulator with collision or Quest controller support.
+Keyboard and touch 3D prototype for Park Central Square, Springfield, Missouri. It includes a baked OpenStreetMap district and a Three.js renderer, without an API key, an extension, an external tile request, or a build dependency. The hill profile, building facades, window layout and some heights are stylized. It has a free camera and an optional third-person cube traversal mode. No Quest controller support yet.
 
 ## Try it
 
@@ -12,6 +12,12 @@ Run `python3 -m http.server 8127` here and open `http://localhost:8127/` on the 
 - The mini-map shows the nearest named street. Selected streets are also marked in the scene. Green storefront accents and window details are stylized, not survey or photogrammetry data.
 - **R:** reset to the square. **Overlook:** switch to an elevated view.
 - **Grid / Mono / Disco:** recolor the same district; map coordinates do not change.
+
+## Cube mode
+
+Choose **Play cube** or open the site with `?play=1`. Use WASD or the touch arrows to move. At a wall press **C / Grab**, then hold forward to climb up or back to climb down. Keep climbing to step onto the roof. At a rooftop edge, grab to hang down. **Space / Jump** launches into the air; **G / Glide** slows descent and pulls the cube forward. Steer with look controls, then grab again near a new wall. There is no fall damage. **R / Reset** returns the cube to its starting point near the History Museum, and **Free camera** restores the previous viewer position.
+
+The cube collides with the baked building footprints and roofs. Street props and facade accents are visual only. `node --test traversal.test.mjs` runs movement and collision tests.
 
 ## Deploy to GitHub Pages
 
