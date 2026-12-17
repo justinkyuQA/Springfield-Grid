@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <base href="../">
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <meta name="theme-color" content="#080b09">
+ <title>Springfield Grid | Park Central Square</title>
+ <link rel="stylesheet" href="style.css?v=3p1">
+</head>
+<body data-start="play">
+ <main id="viewport" aria-label="Interactive 3D scene of Park Central Square"></main>
+ <div class="vignette" aria-hidden="true"></div>
+ <header class="panel title">
+  <p class="eyebrow"><span class="lamp"></span> MISSOURI / DISTRICT 01</p>
+  <h1>Springfield<span> Grid</span></h1>
+  <p>Park Central Square</p>
+ </header>
+ <aside class="panel mapbox" aria-label="District overview">
+  <p class="eyebrow">DISTRICT MAP <span>N ↑</span></p>
+  <canvas id="radar" width="180" height="148" aria-label="North-up mini-map"></canvas>
+  <p id="street" title="Nearest named street">Loading…</p>
+  <p id="position"></p>
+ </aside>
+ <div class="reticle" aria-hidden="true">+</div>
+ <div class="panel palette" aria-label="Scene controls">
+  <p class="eyebrow">RENDER MODE</p>
+  <div class="buttons">
+   <button data-skin="grid" aria-pressed="true">Grid</button><button data-skin="mono" aria-pressed="false">Mono</button><button data-skin="disco" aria-pressed="false">Disco</button>
+  </div>
+  <div class="buttons">
+   <button id="play-mode" aria-pressed="false">Play cube</button><button id="overlook" aria-pressed="false">Overlook</button><button id="reset">Reset</button>
+  </div>
+ </div>
+ <div class="panel controls">
+  <p class="eyebrow">CAMERA / DESKTOP</p>
+  <div><kbd>W A S D</kbd> Move <kbd>↑ ↓ ← →</kbd> Look <kbd>Q E</kbd> Lower / raise</div>
+  <div><kbd>Shift</kbd> Fast <kbd>+ −</kbd> Zoom <kbd>R</kbd> Reset <span>Drag to look</span></div>
+ </div>
+ <div class="panel play-status" id="play-status" hidden>
+  <p class="eyebrow" id="cube-state">ON FOOT</p>
+  <p id="cube-tip">Approach a building to climb.</p>
+ </div>
+ <section class="drive panel" aria-label="On-screen camera controls">
+  <p class="eyebrow">MOVE <span>DRAG SCENE TO LOOK</span></p>
+  <div class="drive-row">
+   <button data-hold="KeyA" aria-label="Move left" title="Move left">←</button>
+   <button data-hold="KeyW" aria-label="Move forward" title="Move forward">↑</button>
+   <button data-hold="KeyS" aria-label="Move backward" title="Move backward">↓</button>
+   <button data-hold="KeyD" aria-label="Move right" title="Move right">→</button>
+   <span class="divider" aria-hidden="true"></span>
+   <button id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+   <button id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+  </div>
+  <div class="action-row" id="action-row" hidden>
+   <button id="grab" type="button" title="C: Grab or release a wall">Grab <kbd>C</kbd></button>
+   <button id="jump" type="button" title="Space: Jump">Jump <kbd>Space</kbd></button>
+   <button id="glide" type="button" title="G: Toggle glide" aria-pressed="false">Glide <kbd>G</kbd></button>
+  </div>
+ </section>
+ <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> <span>·</span> Stylized heights / flat terrain <span>·</span> v0.3.1</footer>
+ <p id="error" class="panel error" role="status">Loading bundled geometry…</p>
+ <script type="module" src="app.js?v=v2-route"></script>
+</body></html>

@@ -15,7 +15,7 @@ Run `python3 -m http.server 8127` here and open `http://localhost:8127/` on the 
 
 ## Cube mode
 
-Choose **Play cube** or open the site with `?play=1`. Use WASD or the touch arrows to move. At a wall press **C / Grab**, then hold forward to climb up or back to climb down. Keep climbing to step onto the roof. At a rooftop edge, grab to hang down. **Space / Jump** launches into the air; **G / Glide** slows descent and pulls the cube forward. Steer with look controls, then grab again near a new wall. There is no fall damage. **R / Reset** returns the cube to its starting point near the History Museum, and **Free camera** restores the previous viewer position.
+Choose **Play cube** or open the clean **V2/** path. The older `?play=1` links still work. Use WASD or the touch arrows to move. At a wall press **C / Grab**, then hold forward to climb up or back to climb down. Keep climbing to step onto the roof. At a rooftop edge, grab to hang down. **Space / Jump** launches into the air; **G / Glide** slows descent and pulls the cube forward. Steer with look controls, then grab again near a new wall. There is no fall damage. **R / Reset** returns the cube to its starting point near the History Museum, and **Free camera** restores the previous viewer position.
 
 The cube collides with the baked building footprints and roofs. Street props and facade accents are visual only. `node --test traversal.test.mjs` runs movement and collision tests.
 

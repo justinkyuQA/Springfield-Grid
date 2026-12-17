@@ -378,7 +378,7 @@ async function start(){
   cubeEdge=new T.LineSegments(new T.EdgesGeometry(shape),new T.LineBasicMaterial({color:0x75e965}));
   cubeMesh.add(cubeEdge);scene.add(cubeMesh);cubeMesh.visible=false;
   changeView(false);setSkin('grid');bind();
-  if(new URLSearchParams(location.search).get('play')==='1')setMode(true);
+  if(document.body.dataset.start==='play'||new URLSearchParams(location.search).get('play')==='1')setMode(true);
   status.hidden=true;
 }
 start().catch(err=>{console.error(err);status.textContent='The map could not start. Try a WebGL 2 browser with graphics acceleration enabled.'});
