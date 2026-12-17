@@ -4,7 +4,7 @@
  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <meta name="theme-color" content="#080b09">
  <title>Springfield Grid | Park Central Square</title>
- <link rel="stylesheet" href="style.css?v=3p1">
+ <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
  <main id="viewport" aria-label="Interactive 3D scene of Park Central Square"></main>
@@ -27,6 +27,7 @@
    <button data-skin="grid" aria-pressed="true">Grid</button><button data-skin="mono" aria-pressed="false">Mono</button><button data-skin="disco" aria-pressed="false">Disco</button>
   </div>
   <div class="buttons">
+   <button id="city-open" type="button" hidden>City map</button>
    <button id="play-mode" aria-pressed="false">Play cube</button><button id="overlook" aria-pressed="false">Overlook</button><button id="reset">Reset</button>
   </div>
  </div>
@@ -56,7 +57,18 @@
    <button id="glide" type="button" title="G: Toggle glide" aria-pressed="false">Glide <kbd>G</kbd></button>
   </div>
  </section>
- <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> <span>·</span> Stylized heights / flat terrain <span>·</span> v0.3.1</footer>
+ <dialog id="city-dialog" aria-labelledby="city-title">
+  <div class="city-head"><div><p class="eyebrow">SPRINGFIELD, MISSOURI / 5-MILE RADIUS</p><h2 id="city-title">City map</h2></div><button id="city-close" type="button">Close</button></div>
+  <p>Tap a point inside the green boundary to jump there. North is up.</p>
+  <canvas id="city-map" width="560" height="560" aria-label="Springfield city overview"></canvas>
+  <div class="city-jumps" aria-label="Quick jumps">
+   <button data-city="0,0">Downtown</button><button data-city="0,-6100">North</button>
+   <button data-city="-6100,0">West</button><button data-city="6100,0">East</button>
+   <button data-city="0,6100">South</button>
+  </div>
+  <p class="city-credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p>
+ </dialog>
+ <footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> <span>·</span> Stylized heights / flat terrain <span>·</span> v0.4</footer>
  <p id="error" class="panel error" role="status">Loading bundled geometry…</p>
- <script type="module" src="app.js?v=v2-route"></script>
+ <script type="module" src="app.js?v=4"></script>
 </body></html>

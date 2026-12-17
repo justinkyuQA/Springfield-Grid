@@ -1,5 +1,5 @@
 import * as T from './three.module.js';
-import {buildTraversalMap,newCube,blocked,actCube,moveCube,gripCandidate} from './traversal.mjs?v=3';
+import {buildTraversalMap,newCube,blocked,actCube,moveCube,gripCandidate} from './traversal.mjs?v=4';
 
 const modes={
   grid:{bg:0x070d09, ground:0x0a130c,major:0x244b2c,minor:0x14251a,road:0x101c14,walk:0x1b3623,plaza:0x142b1a,wall:0x102117,edge:0x75e965,dim:0x357e48,accent:0xd6ff91,water:0x102d20},
@@ -19,6 +19,12 @@ const zoomLimits=[55,75];
 let streetSegments=[];
 let playing=false,cube,map,cubeMesh,cubeEdge,viewerPose=null,note='',noticeUntil=0;
 let hintsAt=0;
+let city=null, cityOverview=null, cityOrigin='', cityWanted=new Set(), overviewPending=false;
+let coreMap=[],coreStreets=[],wideGround;
+const cityTiles=new Map(), tileRequests=new Map();
+let cityErrors=0, cityModeStyle='';
+const cityURL='./city-v4/';
+const cityWidth={arterial:15,big:10,street:7,service:3.8,path:1.5};
 const roadWidth={primary:14,secondary:13,tertiary:11,residential:8,unclassified:8,service:4,pedestrian:5,footway:1.7,path:1.5,steps:2,living_street:6,primary_link:8,secondary_link:7};
 const cssHex=n=>'#'+n.toString(16).padStart(6,'0');
 const edge=(a,b,key)=>{(strokes[key]??=[]).push(...a,...b)};
@@ -96,6 +102,17 @@ function frontage(building){
   tri(a,b,c,'wall');tri(b,e,c,'wall');
   edge(a,c,key);edge(c,e,key);edge(e,b,key);
 }
+function paletteItem(item,tone){
+  item.material.color.setHex(tone[item.userData.colorKey]);
+}
+function makeBatch(parent,buckets,lines){
+  for(const [key,verts] of Object.entries(buckets)){
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+    const material=lines?new T.LineBasicMaterial():new T.MeshBasicMaterial({side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+    const item=lines?new T.LineSegments(geo,material):new T.Mesh(geo,material);
+    item.userData.colorKey=key;parent.add(item);
+  }
+}
 function geometry(){
   flat([[-141,-136],[141,-136],[141,136],[-141,136]],-.04,'ground');
   for(let u=-140;u<=140;u+=5){const c=u%20===0?'major':'minor';edge([-141,-.02,u],[141,-.02,u],c);edge([u,-.02,-136],[u,-.02,136],c)}
@@ -127,15 +144,7 @@ function geometry(){
     mapSigns.push({...p,name});
   }
   world=new T.Group();
-  function batch(buckets,lines){
-    for(const [key,verts] of Object.entries(buckets)){
-      const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
-      const material=lines?new T.LineBasicMaterial():new T.MeshBasicMaterial({side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
-      const item=lines?new T.LineSegments(geo,material):new T.Mesh(geo,material);
-      item.userData.colorKey=key;world.add(item);
-    }
-  }
-  batch(fills,false);batch(strokes,true);scene.add(world);fills={};strokes={};
+  makeBatch(world,fills,false);makeBatch(world,strokes,true);scene.add(world);fills={};strokes={};
   for(const label of mapSigns){
     const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;
     const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
@@ -145,6 +154,129 @@ function geometry(){
     scene.add(obj);Object.assign(label,{canvas,texture,obj});
   }
 }
+function buildCityTile(raw){
+  const b=raw.b.map(([id,height,polygon])=>({id,height,polygon}));
+  const named=[];
+  for(const [kind,name,x,z,x2,z2] of raw.r){
+    const a=[x,z],v=[x2,z2], width=cityWidth[kind];
+    if(!width)continue;
+    ribbon([a,v],width,.002,kind==='path'?'dim':'road');
+    if(kind==='big'||kind==='arterial')edge([x,.019,z],[x2,.019,z2],'major');
+    if(name)named.push({a,b:v,name});
+  }
+  for(const building of b)structure(building.polygon,building.height,'dim',0);
+  const group=new T.Group();
+  makeBatch(group,fills,false);makeBatch(group,strokes,true);fills={};strokes={};
+  for(const item of group.children)paletteItem(item,modes[style]);
+  group.visible=false;scene.add(group);
+  return {group,collision:buildTraversalMap(b),named,last:performance.now()};
+}
+function syncCity(){
+  const more=[],names=[];
+  for(const [key,tile] of cityTiles){
+    tile.group.visible=cityWanted.has(key);
+    if(tile.group.visible){tile.last=performance.now();more.push(...tile.collision);names.push(...tile.named)}
+  }
+  map=[...coreMap,...more];streetSegments=[...coreStreets,...names];
+  if(cityTiles.size>21){
+    const inactive=[...cityTiles.entries()].filter(([k])=>!cityWanted.has(k)).sort((a,b)=>a[1].last-b[1].last);
+    for(const [key,tile] of inactive.slice(0,cityTiles.size-21)){
+      scene.remove(tile.group);for(const o of tile.group.children){o.geometry.dispose();o.material.dispose()}
+      cityTiles.delete(key);
+    }
+  }
+  hud=0;hintsAt=0;wake();
+}
+async function requestTile(key){
+  if(tileRequests.has(key)||cityTiles.has(key))return;
+  const job=(async()=>{
+    try{
+      const response=await fetch(cityURL+key+'.json');
+      if(!response.ok)throw new Error('Map section unavailable');
+      const tile=await response.json();
+      if(cityWanted.has(key)){
+        cityTiles.set(key,buildCityTile(tile));syncCity();
+        if(playing&&blocked(map,cube.x,cube.y,cube.z))placeCube(cube.x,cube.z);
+      }
+    }catch(err){cityErrors++;console.warn('Could not load map section',key,err);wake();}
+  })();
+  tileRequests.set(key,job);
+  try{await job}finally{tileRequests.delete(key);wake();}
+}
+function trackCity(x,z){
+  if(!city)return;
+  const i=Math.floor(x/city.tileSize),j=Math.floor(z/city.tileSize), center=i+'_'+j;
+  if(center===cityOrigin)return;
+  cityOrigin=center;cityWanted=new Set();
+  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+    const key=(i+dx)+'_'+(j+dz);
+    if(city.keys.has(key))cityWanted.add(key);
+  }
+  syncCity();
+  if(cityWanted.has(center))requestTile(center);
+  for(const key of cityWanted)requestTile(key);
+}
+async function initCity(){
+  if(location.protocol==='file:')return; // The single-file build remains downtown-only.
+  try{
+    const response=await fetch(cityURL+'index.json');if(!response.ok)return;
+    city=await response.json();city.keys=new Set(city.tiles);
+    const mat=new T.MeshBasicMaterial({color:modes[style].ground,side:T.DoubleSide});
+    wideGround=new T.Mesh(new T.PlaneGeometry(city.radius*2.1,city.radius*2.1),mat);
+    wideGround.rotation.x=-Math.PI/2;wideGround.position.y=-.08;scene.add(wideGround);
+    camera.far=1300;camera.updateProjectionMatrix();$('#city-open').hidden=false;
+    trackCity(camera.position.x,camera.position.z);wake();
+  }catch(err){console.warn('City map is unavailable; keeping downtown.',err);}
+}
+function viewRadius(){return city?.radius??155}
+function placeCube(x,z){
+  // Safe placement after a map jump, including cases where a user taps a roof footprint.
+  const options=[[x,z]];
+  for(const range of [2,5,9,15,25,40])for(let j=0;j<12;j++){
+    const a=j*Math.PI/6;options.push([x+range*Math.cos(a),z+range*Math.sin(a)]);
+  }
+  const p=options.find(([a,b])=>Math.hypot(a,b)<viewRadius()-1&&!blocked(map,a,0,b));
+  cube=newCube(...(p??[x,z]));
+}
+function jumpCity(x,z){
+  if(!city)return;
+  $('#city-dialog').close();
+  const limit=viewRadius()-10, length=Math.hypot(x,z);
+  if(length>limit){x*=limit/length;z*=limit/length;}
+  cityOrigin='';cityErrors=0;trackCity(x,z);
+  if(playing){
+    placeCube(x,z);pitch=-.20;yaw=0;hintsAt=0;
+  }else{
+    if(Math.hypot(x,z)<2){changeView(false);}
+    else{camera.position.set(x,Math.max(22,camera.position.y),z);yaw=0;pitch=-.3;over=false;$('#overlook').setAttribute('aria-pressed','false');}
+  }
+  held.clear();hud=0;wake();
+}
+function drawOverview(){
+  const canvas=$('#city-map'), g=canvas.getContext('2d'), size=canvas.width, center=size/2;
+  const scale=center*.94/city.radius,tone=modes[style];
+  g.fillStyle=cssHex(tone.bg);g.fillRect(0,0,size,size);
+  g.save();g.beginPath();g.arc(center,center,center*.94,0,2*pi);g.clip();
+  if(cityOverview){
+    g.beginPath();
+    for(const [a,b,c,d] of cityOverview){g.moveTo(center+a*scale,center+b*scale);g.lineTo(center+c*scale,center+d*scale)}
+    g.strokeStyle=cssHex(tone.dim);g.lineWidth=.85;g.stroke();
+  }
+  g.restore();g.beginPath();g.arc(center,center,center*.94,0,2*pi);g.strokeStyle=cssHex(tone.edge);g.stroke();
+  g.fillStyle=cssHex(tone.accent);g.font='14px ui-monospace,monospace';g.fillText('N ↑',center-12,23);
+  const p=playing?cube:camera.position;
+  g.beginPath();g.arc(center+p.x*scale,center+p.z*scale,5,0,2*pi);g.fill();
+  g.fillStyle=cssHex(tone.edge);g.fillRect(center-2,center-2,4,4);
+}
+async function showCity(){
+  if(!city)return;
+  held.clear();$('#city-dialog').showModal();drawOverview();wake();
+  if(cityOverview||overviewPending)return;
+  overviewPending=true;
+  try{const r=await fetch(cityURL+'overview.json');if(r.ok){cityOverview=await r.json();drawOverview();}}
+  catch(err){console.warn('City overview roads unavailable',err);}
+  finally{overviewPending=false;}
+}
 function setSkin(name){
   if(!modes[name]||!scene)return;
   style=name;const tone=modes[name];
@@ -152,7 +284,10 @@ function setSkin(name){
   scene.fog=new T.Fog(tone.bg,98,229);
   cubeMesh.material.color.setHex(tone.accent);
   cubeEdge.material.color.setHex(tone.edge);
-  for(const item of world.children)item.material.color.setHex(tone[item.userData.colorKey]);
+  for(const item of world.children)paletteItem(item,tone);
+  for(const tile of cityTiles.values())for(const item of tile.group.children)paletteItem(item,tone);
+  if(wideGround)wideGround.material.color.setHex(tone.ground);
+  cityModeStyle='';
   for(const label of mapSigns){
     const c=label.canvas.getContext('2d');
     c.clearRect(0,0,512,96);
@@ -176,7 +311,8 @@ function setMode(on){
   held.clear();for(const b of actorButtons.keys())delete b.dataset.held;actorButtons.clear();
   if(on){
     viewerPose={pos:camera.position.clone(),yaw,pitch,fov:camera.fov,over};
-    resetCube();
+    if(city&&Math.hypot(camera.position.x,camera.position.z)>155){placeCube(camera.position.x,camera.position.z);pitch=-.22;}
+    else resetCube();
   }else if(viewerPose){
     camera.position.copy(viewerPose.pos);({yaw,pitch,over}=viewerPose);setZoom(viewerPose.fov);
   }
@@ -255,18 +391,26 @@ function changeView(up){
   $('#overlook').setAttribute('aria-pressed',String(up));setZoom(65);
 }
 function drawMap(){
-  const w=radar.width,h=radar.height,k=.58, ox=w/2,oz=h/2;
+  const p=playing?cube:camera.position;
+  const regional=Math.hypot(p.x,p.z)>160;
+  const w=radar.width,h=radar.height,k=regional?.21:.58, ox=w/2-(regional?p.x*k:0),oz=h/2-(regional?p.z*k:0);
   const tone=modes[style];ctx.fillStyle=cssHex(tone.bg);ctx.fillRect(0,0,w,h);
   const path=(p,close)=>{
     ctx.beginPath();p.forEach(([x,z],i)=>ctx[i===0?'moveTo':'lineTo'](ox+x*k,oz+z*k));
     if(close)ctx.closePath();
   };
   ctx.strokeStyle=cssHex(tone.major);ctx.lineWidth=1.4;
-  for(const r of data.ways)if(roadWidth[r.kind]>5){path(r.path,false);ctx.stroke()}
+  if(regional){
+    ctx.beginPath();
+    for(const s of streetSegments)if(Math.abs(s.a[0]-p.x)<535&&Math.abs(s.a[1]-p.z)<480){
+      ctx.moveTo(ox+s.a[0]*k,oz+s.a[1]*k);ctx.lineTo(ox+s.b[0]*k,oz+s.b[1]*k);
+    }
+    ctx.stroke();
+  }else for(const r of data.ways)if(roadWidth[r.kind]>5){path(r.path,false);ctx.stroke()}
   ctx.fillStyle=cssHex(tone.dim);
   for(const b of data.buildings){path(b.polygon,true);ctx.fill()}
   if(data.plaza.length){ctx.strokeStyle=cssHex(tone.edge);path(data.plaza,true);ctx.stroke()}
-  const p=playing?cube:camera.position, x=ox+p.x*k,z=oz+p.z*k;
+  const x=ox+p.x*k,z=oz+p.z*k;
   ctx.beginPath();ctx.arc(x,z,3,0,2*pi);ctx.fillStyle=cssHex(tone.accent);ctx.fill();
   ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(x-Math.sin(yaw)*12,z-Math.cos(yaw)*12);ctx.strokeStyle=ctx.fillStyle;ctx.stroke();
   let nearest='Park Central Square', dMin=Infinity;
@@ -276,7 +420,9 @@ function drawMap(){
     const d=(p.x-ax-fraction*dx)**2+(p.z-az-fraction*dz)**2;
     if(d<dMin){dMin=d;nearest=s.name;}
   }
-  const here=$('#street');here.textContent=nearest;here.title='Nearest named street: '+nearest;
+  const here=$('#street');
+  if(regional&&dMin>160**2)nearest=tileRequests.size?'Loading district…':'Springfield';
+  here.textContent=nearest;here.title='Nearest named street: '+nearest;
   position.textContent=Math.abs(Math.round(p.x))+(p.x<0?' W':' E')+' / '+Math.abs(Math.round(p.z))+(p.z>0?' S':' N')+' / '+p.y.toFixed(1)+' m';
 }
 function wake(){dirty=true;if(!raf)raf=requestAnimationFrame(frame)}
@@ -287,18 +433,20 @@ function frame(now){
   const down=c=>held.has(c)?1:0;
   const a=down('ArrowLeft')-down('ArrowRight'), b=down('ArrowUp')-down('ArrowDown');
   const f=down('KeyW')-down('KeyS'), r=down('KeyD')-down('KeyA'), up=down('KeyE')-down('KeyQ');
-  const scale=(held.has('ShiftLeft')||held.has('ShiftRight')?16:7)*dt/(Math.hypot(f,r,up)||1);
+  const scale=(held.has('ShiftLeft')||held.has('ShiftRight')?(city&&!playing?68:16):7)*dt/(Math.hypot(f,r,up)||1);
   if(playing){
     yaw+=a*1.55*dt;pitch=clamp(pitch+b*1.25*dt,-1.22,.18);
     const inMotion=cube.state==='air'||cube.state==='glide';
     if(a||b||f||r||inMotion){
-      moveCube(cube,map,{forward:f,side:r,yaw,fast:held.has('ShiftLeft')||held.has('ShiftRight')},dt);
+      moveCube(cube,map,{forward:f,side:r,yaw,fast:held.has('ShiftLeft')||held.has('ShiftRight'),radiusLimit:viewRadius()-1},dt);
       dirty=true;
     }
   }else if(a||b||f||r||up){
     yaw+=a*1.55*dt;pitch=clamp(pitch+b*1.25*dt,-1.45,1.45);
-    camera.position.x=clamp(camera.position.x+(-Math.sin(yaw)*f+Math.cos(yaw)*r)*scale,-126,126);
-    camera.position.z=clamp(camera.position.z+(-Math.cos(yaw)*f-Math.sin(yaw)*r)*scale,-119,119);
+    camera.position.x+=(-Math.sin(yaw)*f+Math.cos(yaw)*r)*scale;
+    camera.position.z+=(-Math.cos(yaw)*f-Math.sin(yaw)*r)*scale;
+    const d=Math.hypot(camera.position.x,camera.position.z);
+    if(d>viewRadius()-1){camera.position.x*=(viewRadius()-1)/d;camera.position.z*=(viewRadius()-1)/d;}
     camera.position.y=clamp(camera.position.y+up*scale,1.7,110);
     dirty=true;
   }
@@ -306,17 +454,24 @@ function frame(now){
   if(dirty){
     dirty=false;
     if(playing){playerCamera();drawPlayUI(now);}else camera.rotation.set(pitch,yaw,0,'YXZ');
+    const p=playing?cube:camera.position;
+    trackCity(p.x,p.z);
+    const lighting=city&&Math.hypot(p.x,p.z)>150?'wide':'center';
+    if(lighting!==cityModeStyle){
+      cityModeStyle=lighting;const c=modes[style];
+      scene.fog=new T.Fog(c.bg,...(lighting==='wide'?[265,690]:[98,229]));
+    }
     renderer.render(scene,camera);
     if(now-hud>70||!active()){drawMap();hud=now}
-    window.springfieldView={x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw,pitch,fov:camera.fov,skin:style,cube:playing?{x:cube.x,y:cube.y,z:cube.z,state:cube.state,building:cube.grip?.o.id??null}:null,draws:renderer.info.render.calls,buildings:data.buildings.length};
+    window.springfieldView={x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw,pitch,fov:camera.fov,skin:style,cube:playing?{x:cube.x,y:cube.y,z:cube.z,state:cube.state,building:cube.grip?.o.id??null}:null,city:city?{radius:city.radius,active:[...cityWanted].filter(k=>cityTiles.has(k)).length,total:city.tiles.length,errors:cityErrors}:null,draws:renderer.info.render.calls,buildings:data.buildings.length};
   }
   if(active()||playing&&(cube.state==='air'||cube.state==='glide'||now<noticeUntil)){
-    raf=requestAnimationFrame(frame);
+    if(!raf)raf=requestAnimationFrame(frame);
   }else last=0;
 }
 function bind(){
   addEventListener('keydown',e=>{
-    if(e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input,textarea,[contenteditable]'))return;
+    if(cd.open||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input,textarea,[contenteditable]'))return;
     if(e.code==='KeyR'){e.preventDefault();playing?resetCube():changeView(false);return;}
     if(playing&&['KeyC','KeyG','Space'].includes(e.code)&&!(e.code==='Space'&&e.target.closest('button'))){
       e.preventDefault();if(!e.repeat)playerAction({KeyC:'grab',KeyG:'glide',Space:'jump'}[e.code]);return;
@@ -331,6 +486,15 @@ function bind(){
   const release=()=>{held.clear();drag=null;for(const b of actorButtons.keys())delete b.dataset.held;actorButtons.clear();wake()};
   addEventListener('blur',release);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release()});
+  const cd=$('#city-dialog');
+  $('#city-open').addEventListener('click',showCity);$('#city-close').addEventListener('click',()=>cd.close());
+  for(const b of document.querySelectorAll('[data-city]'))b.addEventListener('click',()=>jumpCity(...b.dataset.city.split(',').map(Number)));
+  $('#city-map').addEventListener('click',e=>{
+    const box=e.currentTarget.getBoundingClientRect();
+    const x=((e.clientX-box.left)/box.width-.5)*city.radius/.47;
+    const z=((e.clientY-box.top)/box.height-.5)*city.radius/.47;
+    if(Math.hypot(x,z)<=city.radius)jumpCity(x,z);
+  });
   const cv=renderer.domElement;cv.tabIndex=0;cv.setAttribute('aria-label','3D map view');
   cv.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag=[e.clientX,e.clientY,e.pointerId];cv.setPointerCapture(e.pointerId)});
   cv.addEventListener('pointermove',e=>{if(!drag||drag[2]!==e.pointerId)return;yaw-=(e.clientX-drag[0])*.004;pitch=clamp(pitch-(e.clientY-drag[1])*.004,playing?-1.22:-1.45,playing?.18:1.45);drag=[e.clientX,e.clientY,e.pointerId];wake()});
@@ -372,13 +536,13 @@ async function start(){
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));
   renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();status.hidden=false;status.textContent='Graphics context lost. Reload this tab to restart the map.';cancelAnimationFrame(raf);raf=0});
   $('#viewport').append(renderer.domElement);geometry();
-  map=buildTraversalMap(data.buildings);
+  map=coreMap=buildTraversalMap(data.buildings);coreStreets=streetSegments;
   const shape=new T.BoxGeometry(1,1,1);
   cubeMesh=new T.Mesh(shape,new T.MeshBasicMaterial({color:0xbef4a5,transparent:true,opacity:.8}));
   cubeEdge=new T.LineSegments(new T.EdgesGeometry(shape),new T.LineBasicMaterial({color:0x75e965}));
   cubeMesh.add(cubeEdge);scene.add(cubeMesh);cubeMesh.visible=false;
   changeView(false);setSkin('grid');bind();
   if(document.body.dataset.start==='play'||new URLSearchParams(location.search).get('play')==='1')setMode(true);
-  status.hidden=true;
+  status.hidden=true;initCity();
 }
 start().catch(err=>{console.error(err);status.textContent='The map could not start. Try a WebGL 2 browser with graphics acceleration enabled.'});

@@ -13,6 +13,12 @@ Run `python3 -m http.server 8127` here and open `http://localhost:8127/` on the 
 - **R:** reset to the square. **Overlook:** switch to an elevated view.
 - **Grid / Mono / Disco:** recolor the same district; map coordinates do not change.
 
+## Five-mile city expansion
+
+The live site covers a five-mile radius (8,046.72 m) around Park Central Square. Use **City map** to jump to a point or a cardinal shortcut. The normal camera also travels across the district; **Shift** speeds it up. Play cube can be started in an outlying neighborhood. The downtown model remains more detailed than the outer sections; outside it, roads and building footprints come from OpenStreetMap, heights are generally approximated, and the terrain is flat. Building and road coverage reflect the source data rather than a survey. The offline single-file build stays downtown-only.
+
+`build-city.py` makes the static sections and city overview from a [Geofabrik Missouri OSM PBF](https://download.geofabrik.de/north-america/us/missouri.html). With Python's `osmium` installed, run `python3 build-city.py missouri.osm.pbf city-v4` in a clean output path. The `city-v4/` files are distributed as OpenStreetMap-derived data under the [ODbL](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors.
+
 ## Cube mode
 
 Choose **Play cube** or open the clean **V2/** path. The older `?play=1` links still work. Use WASD or the touch arrows to move. At a wall press **C / Grab**, then hold forward to climb up or back to climb down. Keep climbing to step onto the roof. At a rooftop edge, grab to hang down. **Space / Jump** launches into the air; **G / Glide** slows descent and pulls the cube forward. Steer with look controls, then grab again near a new wall. There is no fall damage. **R / Reset** returns the cube to its starting point near the History Museum, and **Free camera** restores the previous viewer position.

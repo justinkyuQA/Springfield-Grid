@@ -79,11 +79,11 @@ export function actCube(c,action,map){
   }
   return '';
 }
-export function moveCube(c,map,{forward=0,side=0,yaw=0,fast=false}={},frame=1/60){
+export function moveCube(c,map,{forward=0,side=0,yaw=0,fast=false,radiusLimit=Infinity}={},frame=1/60){
   const n=Math.max(1,Math.ceil(frame/(1/90)));const dt=Math.min(.05,frame)/n;
-  for(let i=0;i<n;i++)step(c,map,forward,side,yaw,fast,dt);
+  for(let i=0;i<n;i++)step(c,map,forward,side,yaw,fast,dt,radiusLimit);
 }
-function step(c,map,f,s,yaw,fast,dt){
+function step(c,map,f,s,yaw,fast,dt,radiusLimit){
   if(c.state==='wall'){
     const g=c.grip;c.y=limit(c.y+f*2.35*dt,0,g.o.h);
     if(f>0&&c.y>=g.o.h){
@@ -104,7 +104,9 @@ function step(c,map,f,s,yaw,fast,dt){
   let vx=(-Math.sin(yaw)*f+Math.cos(yaw)*s)*k;
   let vz=(-Math.cos(yaw)*f-Math.sin(yaw)*s)*k;
   if(c.kick>0){vx+=c.kickX;vz+=c.kickZ;c.kick=Math.max(0,c.kick-dt);}
-  const x=limit(c.x+vx*dt,-124,124), z=limit(c.z+vz*dt,-117,117);
+  let x=c.x+vx*dt,z=c.z+vz*dt;
+  const dist=Math.hypot(x,z);
+  if(dist>radiusLimit){x*=radiusLimit/dist;z*=radiusLimit/dist;}
   if(!blocked(map,x,c.y,c.z))c.x=x;
   if(!blocked(map,c.x,c.y,z))c.z=z;
   const floor=support(map,c.x,c.z,c.y);
