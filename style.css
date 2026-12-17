@@ -49,3 +49,5 @@ body[data-mode=play] #overlook,body[data-mode=play] .controls{display:none}
   body[data-mode=play] .palette{bottom:35px}
   .play-status{top:81px}
 }
+
+.action-row button{touch-action:none;-webkit-user-select:none;user-select:none}

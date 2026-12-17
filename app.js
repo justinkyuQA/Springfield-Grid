@@ -190,6 +190,30 @@ function setMode(on){
 function resetCube(){
   cube=newCube(-5.37,-42.89);yaw=-.022;pitch=-.22;note='';noticeUntil=0;setZoom(65);
 }
+function moveTap(code){
+  const forward=code==='KeyW'?1:code==='KeyS'?-1:0;
+  const side=code==='KeyD'?1:code==='KeyA'?-1:0;
+  if(playing){
+    const input={forward,side,yaw,radiusLimit:typeof viewRadius==='function'?viewRadius()-1:155};
+    // A short phone tap still moves even when it ends before the second animation frame.
+    moveCube(cube,map,input,.045);moveCube(cube,map,input,.045);
+  }else{
+    camera.position.x+=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*.54;
+    camera.position.z+=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*.54;
+    const maxRadius=typeof viewRadius==='function'?viewRadius()-1:154;
+    const d=Math.hypot(camera.position.x,camera.position.z);
+    if(d>maxRadius){camera.position.x*=maxRadius/d;camera.position.z*=maxRadius/d;}
+  }
+  hintsAt=0;hud=0;wake();
+}
+function directTouchButton(b,action){
+  let lastTouch=-1000;
+  b.addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='touch'&&e.pointerType!=='pen')return;
+    lastTouch=performance.now();e.preventDefault();action();
+  });
+  b.addEventListener('click',()=>{if(performance.now()-lastTouch>600)action()});
+}
 function playerAction(action){
   if(!playing)return;
   note=actCube(cube,action,map);noticeUntil=performance.now()+900;hintsAt=0;wake();
@@ -214,10 +238,10 @@ function drawPlayUI(now){
   const maybe=state==='wall'||!!gripCandidate(cube,map);
   $('#cube-state').textContent=({wall:'ON WALL',air:'AIRBORNE',glide:'GLIDING',ground:y>.2?'ON ROOF':'ON FOOT'})[state];
   const tips={
-    wall:y>=grip?.o.h-.18?'Hold ↑ to pull onto the roof.':'Hold ↑ / ↓ to climb. Jump to push away.',
+    wall:y>=grip?.o.h-.18?'Hold ↑ to pull onto the roof.':'Tap or hold ↑ / ↓ to climb.',
     air:maybe?'Grab to catch this wall.':'Press Glide or G to sail forward.',
     glide:maybe?'Press Grab to catch this wall.':'Drag to steer. Approach a wall to grab.',
-    ground:y>.2?(maybe?'Grab at the edge to climb down.':'Walk to an edge, or jump and glide.'):(maybe?'Press Grab or C, then hold ↑.':'Move the cube up to a building.')
+    ground:y>.2?(maybe?'Grab at the edge to climb down.':'Walk to an edge, or jump and glide.'):(maybe?'Press Grab or C, then hold ↑.':'Tap or hold ↑ to reach a wall.')
   };
   $('#cube-tip').textContent=now<noticeUntil&&note?note:tips[state];
   $('#grab').dataset.ready=String(maybe);
@@ -313,22 +337,29 @@ function bind(){
   cv.addEventListener('lostpointercapture',()=>{drag=null});
   for(const b of document.querySelectorAll('[data-skin]'))b.addEventListener('click',()=>setSkin(b.dataset.skin));
   for(const b of document.querySelectorAll('[data-hold]')){
+    let lastPointer=-1000;
     b.addEventListener('pointerdown',e=>{
-      if(e.button!==0)return;
-      e.preventDefault();b.setPointerCapture(e.pointerId);
-      actorButtons.set(b,e.pointerId);b.dataset.held='true';held.add(b.dataset.hold);wake();
+      if(e.pointerType==='mouse'&&e.button!==0)return;
+      lastPointer=performance.now();
+      e.preventDefault();
+      actorButtons.set(b,e.pointerId);b.dataset.held='true';held.add(b.dataset.hold);
+      try{b.setPointerCapture(e.pointerId)}catch{}
+      moveTap(b.dataset.hold);
     });
     const stop=e=>{
       if(actorButtons.get(b)!==e.pointerId)return;
       actorButtons.delete(b);delete b.dataset.held;held.delete(b.dataset.hold);wake();
     };
     for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,stop);
+    b.addEventListener('pointerleave',e=>{if(!b.hasPointerCapture(e.pointerId))stop(e);});
+    // Keyboard activation and in-app browsers that synthesize only a click.
+    b.addEventListener('click',()=>{if(performance.now()-lastPointer>600)moveTap(b.dataset.hold);});
   }
   $('#zoom-in').addEventListener('click',()=>setZoom(camera.fov-5));
   $('#zoom-out').addEventListener('click',()=>setZoom(camera.fov+5));
   $('#reset').addEventListener('click',()=>{if(playing){resetCube();cv.focus({preventScroll:true});}else changeView(false);});
   $('#play-mode').addEventListener('click',()=>setMode(!playing));
-  for(const k of ['grab','jump','glide'])$('#'+k).addEventListener('click',()=>playerAction(k));
+  for(const k of ['grab','jump','glide'])directTouchButton($('#'+k),()=>playerAction(k));
   $('#overlook').addEventListener('click',()=>changeView(!over));
   const fit=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false);wake()};
   addEventListener('resize',fit);fit();
